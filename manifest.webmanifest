@@ -1,0 +1,26 @@
+{
+  "name": "軍中多益離線特訓 Camp English",
+  "short_name": "多益特訓",
+  "description": "專為 iPhone 離線環境打造的多益單字記憶卡、離線聽力發音、Part 5/6 文法快刷與錯題本 PWA",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b1120",
+  "theme_color": "#0b1120",
+  "lang": "zh-TW",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

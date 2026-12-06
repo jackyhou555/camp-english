@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b1120" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="多益特訓" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <link rel="stylesheet" href="./css/styles.css" />
+  <title>多益離線特訓</title>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Minimal Top Bar -->
+    <header class="top-bar">
+      <div class="brand">
+        <span id="offline-dot" class="status-dot dot-warn" title="離線快取狀態"></span>
+        <h1>多益離線特訓</h1>
+      </div>
+      <div class="header-meta">
+        <span id="daily-summary" class="header-stat">今日 0</span>
+        <span id="offline-badge" class="header-status">快取中</span>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- TAB 1: Flashcards (SRS) -->
+      <section id="view-vocab" class="view active" aria-label="單字記憶卡">
+        <div class="toolbar">
+          <div class="toolbar-controls">
+            <select id="select-vocab-source" class="select-pill" aria-label="詞庫來源">
+              <option value="all">全部詞庫</option>
+              <option value="builtin">精選擴充</option>
+              <option value="personal">我的講義</option>
+            </select>
+            <select id="select-vocab-category" class="select-pill" aria-label="主題分類">
+              <option value="all">全部分類</option>
+            </select>
+          </div>
+          <span id="vocab-queue-info" class="toolbar-count">待複習 --</span>
+        </div>
+
+        <div id="flashcard-stage" class="card flashcard" role="button" tabindex="0">
+          <div class="card-meta-line">
+            <span id="fc-meta-text">辦公日常</span>
+            <button id="btn-speak-word" class="icon-btn" type="button" aria-label="播放單字發音">🔊</button>
+          </div>
+
+          <div class="fc-front">
+            <h2 id="fc-word" class="fc-word">載入中...</h2>
+            <p id="fc-pos" class="fc-pos"></p>
+          </div>
+
+          <p id="fc-tap-hint" class="tap-hint">輕點卡片查看釋義</p>
+
+          <div id="fc-back" class="fc-back hidden">
+            <div class="divider"></div>
+            <p id="fc-meaning" class="fc-meaning"></p>
+
+            <div id="fc-synonyms-wrap" class="syn-row hidden">
+              <span class="meta-label">同義</span>
+              <div id="fc-synonyms" class="syn-list"></div>
+            </div>
+
+            <div id="fc-example-wrap" class="example-box hidden">
+              <div class="example-head">
+                <p id="fc-example-en" class="example-en"></p>
+                <button id="btn-speak-example" class="icon-btn icon-btn-sm" type="button" aria-label="朗讀例句">🔊</button>
+              </div>
+              <p id="fc-example-zh" class="example-zh"></p>
+            </div>
+          </div>
+        </div>
+
+        <div id="fc-rate-wrap" class="rate-grid hidden">
+          <button class="rate-btn rate-again" data-rating="0" type="button">
+            <strong>忘了</strong><span id="iv-0">重出</span>
+          </button>
+          <button class="rate-btn rate-hard" data-rating="1" type="button">
+            <strong>模糊</strong><span id="iv-1">明天</span>
+          </button>
+          <button class="rate-btn rate-good" data-rating="2" type="button">
+            <strong>記得</strong><span id="iv-2">明天</span>
+          </button>
+          <button class="rate-btn rate-easy" data-rating="3" type="button">
+            <strong>秒殺</strong><span id="iv-3">4 天</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- TAB 2: Listening -->
+      <section id="view-listening" class="view" aria-label="聽力練習">
+        <div class="toolbar">
+          <div class="segmented" id="listen-mode-chips">
+            <button class="seg-btn active" data-lmode="meaning" type="button">聽音選義</button>
+            <button class="seg-btn" data-lmode="word" type="button">聽音辨字</button>
+          </div>
+          <div class="toolbar-controls">
+            <button id="btn-toggle-accent" class="pill-toggle" type="button">US</button>
+            <button id="btn-cycle-rate" class="pill-toggle" type="button">1.0x</button>
+          </div>
+        </div>
+
+        <div class="card quiz-card">
+          <div class="card-meta-line">
+            <span id="listen-progress">1 / 10</span>
+            <span id="listen-score">得分 0</span>
+          </div>
+
+          <div class="listen-hero">
+            <button id="btn-listen-play" class="btn-play-big" type="button" aria-label="播放語音">
+              <span class="play-icon">🔊</span>
+              <span>點擊發音</span>
+            </button>
+          </div>
+
+          <div id="listen-options" class="option-list"></div>
+          <div id="listen-feedback" class="feedback-box hidden"></div>
+          <button id="btn-listen-next" class="btn-primary btn-full hidden" type="button">下一題</button>
+        </div>
+      </section>
+
+      <!-- TAB 3: Grammar Part 5/6 -->
+      <section id="view-grammar" class="view" aria-label="文法快刷">
+        <div class="toolbar">
+          <span class="toolbar-count">Part 5 / Part 6 綜合快刷</span>
+          <span id="gram-progress" class="toolbar-count">1 / 5</span>
+        </div>
+
+        <div class="card quiz-card">
+          <div class="card-meta-line">
+            <span id="gram-meta-text">Part 5 · 詞性變化</span>
+          </div>
+
+          <p id="gram-prompt" class="gram-prompt">載入題目中...</p>
+          <div id="gram-options" class="option-list"></div>
+
+          <div id="gram-feedback" class="feedback-box hidden"></div>
+          <button id="btn-gram-next" class="btn-primary btn-full hidden" type="button">下一題</button>
+        </div>
+      </section>
+
+      <!-- TAB 4: Mistakes & Settings -->
+      <section id="view-hub" class="view" aria-label="錯題與設定">
+        <!-- Mistake Notebook -->
+        <div class="card panel">
+          <div class="panel-head">
+            <h2>錯題本</h2>
+            <span id="mistake-count-badge" class="count-pill">0 題</span>
+          </div>
+          <p class="panel-desc">答錯自動收錄，特訓連對 2 次即移出。</p>
+          <button id="btn-start-mistake-drill" class="btn-primary btn-full" type="button">開始錯題特訓</button>
+          <div id="mistake-drill-box" class="drill-box hidden"></div>
+          <ul id="mistake-list" class="mistake-list"></ul>
+        </div>
+
+        <!-- Data & Personal Pack (Unified) -->
+        <div class="card panel">
+          <div class="panel-head">
+            <h2>教材與備份</h2>
+            <span id="personal-pack-status" class="count-pill">講義未匯入</span>
+          </div>
+          <div class="action-stack">
+            <label class="btn-secondary btn-full file-btn">
+              匯入個人講義包 (personal-pack.json)
+              <input id="input-import-pack" type="file" accept=".json,application/json" hidden />
+            </label>
+            <div class="btn-row">
+              <button id="btn-export-backup" class="btn-secondary" type="button">匯出進度</button>
+              <label class="btn-secondary file-btn">
+                還原進度
+                <input id="input-import-backup" type="file" accept=".json,application/json" hidden />
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Preferences & iPhone Tips -->
+        <div class="card panel">
+          <div class="panel-head">
+            <h2>外觀與離線設定</h2>
+            <button id="btn-toggle-theme" class="pill-toggle" type="button">淺色模式</button>
+          </div>
+          <details class="tips-details">
+            <summary>iPhone 離線安裝與高音質語音教學</summary>
+            <ol class="tips-list">
+              <li>Safari 開啟網址，待左上角綠燈亮起後點「分享 → 加入主畫面」。</li>
+              <li>前往 iPhone「設定 → 輔助使用 → 語音內容 → 聲音 → 英文」，下載 <em>Samantha（增強版）</em> 或 <em>Daniel（增強版）</em> 即可離線清晰發音。</li>
+              <li>無聲時請確認手機左側實體靜音鍵已關閉，或配戴耳機。</li>
+            </ol>
+            <p id="voice-diag" class="panel-desc"></p>
+          </details>
+        </div>
+      </section>
+    </main>
+
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <!-- Bottom Tab Navigation -->
+    <nav class="bottom-nav" aria-label="主導覽列">
+      <button class="nav-btn active" data-tab="vocab" type="button">
+        <span class="nav-icon">🗂️</span>
+        <span>單字</span>
+      </button>
+      <button class="nav-btn" data-tab="listening" type="button">
+        <span class="nav-icon">🎧</span>
+        <span>聽力</span>
+      </button>
+      <button class="nav-btn" data-tab="grammar" type="button">
+        <span class="nav-icon">✍️</span>
+        <span>文法</span>
+      </button>
+      <button class="nav-btn" data-tab="hub" type="button">
+        <span class="nav-icon">🎯</span>
+        <span>錯題</span>
+      </button>
+    </nav>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
