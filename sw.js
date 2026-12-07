@@ -1,4 +1,4 @@
-const CACHE_NAME = "camp-english-v3";
+const CACHE_NAME = "camp-english-v4";
 
 const PRECACHE_ASSETS = [
   "./",

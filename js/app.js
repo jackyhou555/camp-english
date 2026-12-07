@@ -29,6 +29,7 @@ const state = {
   grammarBank: [],
   progressMap: new Map(),
   mistakes: [],
+  mistakeFilter: "all",
   settings: {
     theme: "dark",
     accent: "en-US",
@@ -195,7 +196,7 @@ function renderFlashcard(dueCount = null, totalPool = null) {
     $("fc-word").textContent =
       state.vocabSource === "personal" ? "尚未匯入講義" : "無符合單字";
     $("fc-pos").textContent =
-      state.vocabSource === "personal" ? "請至「錯題」頁匯入 personal-pack.json" : "";
+      state.vocabSource === "personal" ? "請點右上角 ⚙️ 匯入 personal-pack.json" : "";
     $("fc-tap-hint").classList.add("hidden");
     $("fc-back").classList.add("hidden");
     $("fc-rate-wrap").classList.add("hidden");
@@ -267,13 +268,14 @@ async function handleRateCard(rating) {
   if (rating === 0) {
     const key = `vocab:${card.id}`;
     const existing = state.mistakes.find((m) => m.key === key);
+    const posPrefix = card.pos ? `(${card.pos}) ` : "";
     await putMistake(
       recordMistake(existing, {
         key,
         type: "vocab",
         itemId: card.id,
         label: card.word,
-        detail: card.meaning,
+        detail: `${posPrefix}${card.meaning}`,
       })
     );
     state.mistakes = await getAllMistakes();
@@ -310,18 +312,16 @@ function renderListeningQuestion() {
     $("listen-progress").textContent = "完成";
     $("listen-score").textContent = `${state.listenScore} / ${total}`;
     $("listen-options").innerHTML = "";
-    $("listen-feedback").classList.remove("hidden");
+    $("listen-result-bar").classList.remove("hidden");
     $("listen-feedback").innerHTML = `<strong>本回合完成！</strong> 答對 ${state.listenScore} / ${total} 題。`;
     $("btn-listen-next").textContent = "再練 10 題";
-    $("btn-listen-next").classList.remove("hidden");
     return;
   }
 
   const target = state.listenRound[state.listenIdx];
   $("listen-progress").textContent = `${state.listenIdx + 1} / ${total}`;
   $("listen-score").textContent = `得分 ${state.listenScore}`;
-  $("listen-feedback").classList.add("hidden");
-  $("btn-listen-next").classList.add("hidden");
+  $("listen-result-bar").classList.add("hidden");
   $("btn-listen-next").textContent = "下一題";
   state.listenAnswered = false;
 
@@ -350,6 +350,7 @@ async function handleListeningAnswer(clickedBtn, choice, target) {
     if (b.textContent === matchText) b.classList.add("correct");
   });
 
+  const posPrefix = target.pos ? `(${target.pos}) ` : "";
   if (isCorrect) {
     state.listenScore += 1;
   } else {
@@ -362,7 +363,7 @@ async function handleListeningAnswer(clickedBtn, choice, target) {
         type: "listening",
         itemId: target.id,
         label: target.word,
-        detail: target.meaning,
+        detail: `${posPrefix}${target.meaning}`,
       })
     );
     state.mistakes = await getAllMistakes();
@@ -372,12 +373,12 @@ async function handleListeningAnswer(clickedBtn, choice, target) {
   await bumpDailyStats("listeningDone", 1);
   await renderDailySummary();
 
-  $("listen-feedback").classList.remove("hidden");
+  const posHtml = target.pos ? `<span class="pos-tag">${escapeHtml(target.pos)}</span>` : "";
   $("listen-feedback").innerHTML = `
-    <strong>${isCorrect ? "✓ 正確" : "✕ 答錯（已收錯題）"}</strong> ·
-    <strong>${escapeHtml(target.word)}</strong> ${escapeHtml(target.meaning)}
+    <strong>${isCorrect ? "✓ 正確" : "✕ 答錯（已收錯題本）"}</strong><br/>
+    <strong>${escapeHtml(target.word)}</strong> ${posHtml} ${escapeHtml(target.meaning)}
   `;
-  $("btn-listen-next").classList.remove("hidden");
+  $("listen-result-bar").classList.remove("hidden");
 }
 
 /* ==================== TAB 3: Grammar ==================== */
@@ -397,9 +398,9 @@ function renderGrammarQuestion() {
     $("gram-meta-text").textContent = "文法快刷";
     $("gram-prompt").textContent = `本回合答對 ${state.gramScore} / ${total} 題`;
     $("gram-options").innerHTML = "";
-    $("gram-feedback").classList.add("hidden");
+    $("gram-result-bar").classList.remove("hidden");
+    $("gram-feedback").innerHTML = "準備好就可以開始下一組 5 題快刷！";
     $("btn-gram-next").textContent = "再刷 5 題";
-    $("btn-gram-next").classList.remove("hidden");
     return;
   }
 
@@ -407,8 +408,7 @@ function renderGrammarQuestion() {
   $("gram-progress").textContent = `${state.gramIdx + 1} / ${total}`;
   $("gram-meta-text").textContent = `${q.part} · ${q.tag}`;
   $("gram-prompt").textContent = q.prompt;
-  $("gram-feedback").classList.add("hidden");
-  $("btn-gram-next").classList.add("hidden");
+  $("gram-result-bar").classList.add("hidden");
   $("btn-gram-next").textContent = "下一題";
   state.gramAnswered = false;
 
@@ -454,46 +454,81 @@ async function handleGrammarAnswer(clickedBtn, idx, q) {
   await bumpDailyStats("grammarDone", 1);
   await renderDailySummary();
 
-  $("gram-feedback").classList.remove("hidden");
   $("gram-feedback").innerHTML = `
-    <strong>${isCorrect ? "✓ 正確" : "✕ 答錯（已收錯題）"}</strong><br/>
+    <strong>${isCorrect ? "✓ 正確" : "✕ 答錯（已收錯題本）"}</strong><br/>
     ${escapeHtml(q.explanation)}
   `;
-  $("btn-gram-next").classList.remove("hidden");
+  $("gram-result-bar").classList.remove("hidden");
 }
 
-/* ==================== TAB 4: Mistake Hub ==================== */
+/* ==================== TAB 4: Pure Mistake Notebook ==================== */
+function getFilteredMistakes() {
+  if (state.mistakeFilter === "all") return state.mistakes;
+  return state.mistakes.filter((m) => m.type === state.mistakeFilter);
+}
+
 function renderMistakeHub() {
-  const count = state.mistakes.length;
-  $("mistake-count-badge").textContent = `${count} 題`;
-  $("btn-start-mistake-drill").disabled = count === 0;
+  const totalCount = state.mistakes.length;
+  const filtered = getFilteredMistakes();
+  $("mistake-count-badge").textContent = `${filtered.length} 題`;
+  $("btn-start-mistake-drill").disabled = filtered.length === 0;
+
+  // Live red badge on bottom nav tab
+  const navDot = $("nav-mistake-dot");
+  if (totalCount > 0) {
+    navDot.textContent = totalCount > 99 ? "99+" : String(totalCount);
+    navDot.classList.remove("hidden");
+  } else {
+    navDot.classList.add("hidden");
+  }
 
   const list = $("mistake-list");
-  if (!count) {
-    list.innerHTML = `<li class="mistake-item"><span class="mistake-meta">目前沒有待克服的錯題</span></li>`;
+  if (!filtered.length) {
+    list.innerHTML = `<li class="mistake-item"><span class="mistake-meta">${
+      totalCount === 0 ? "目前沒有待克服的錯題，答錯時會自動收錄到這裡。" : "此分類目前沒有錯題。"
+    }</span></li>`;
     return;
   }
 
   const typeLabel = { vocab: "單字", listening: "聽力", grammar: "文法" };
-  list.innerHTML = state.mistakes
-    .slice(0, 30)
-    .map(
-      (m) => `
-      <li class="mistake-item">
-        <div>
-          <strong>[${typeLabel[m.type] || m.type}] ${escapeHtml(m.label)}</strong>
-          <div class="mistake-meta">${escapeHtml(m.detail)}</div>
+  list.innerHTML = "";
+  filtered.forEach((m) => {
+    const li = document.createElement("li");
+    li.className = "mistake-item";
+    li.innerHTML = `
+      <div class="mistake-body">
+        <div class="mistake-title">
+          <span class="count-pill">${typeLabel[m.type] || m.type}</span>
+          <strong>${escapeHtml(m.label)}</strong>
         </div>
+        <div class="mistake-meta">${escapeHtml(m.detail)}</div>
+      </div>
+      <div class="mistake-actions">
+        ${m.type !== "grammar" ? `<button class="icon-btn icon-btn-sm btn-m-speak" type="button" aria-label="發音">🔊</button>` : ""}
         <span class="count-pill">${m.streak || 0}/2</span>
-      </li>
-    `
-    )
-    .join("");
+        <button class="icon-btn icon-btn-sm btn-m-del" type="button" aria-label="移除錯題">✕</button>
+      </div>
+    `;
+    const spk = li.querySelector(".btn-m-speak");
+    if (spk) {
+      spk.addEventListener("click", () =>
+        speak(m.label, { accent: state.settings.accent, rate: state.settings.rate })
+      );
+    }
+    li.querySelector(".btn-m-del").addEventListener("click", async () => {
+      await deleteMistake(m.key);
+      state.mistakes = await getAllMistakes();
+      renderMistakeHub();
+      showToast("已從錯題本移除");
+    });
+    list.appendChild(li);
+  });
 }
 
 function startMistakeDrill() {
-  if (!state.mistakes.length) return;
-  state.drillQueue = shuffle(state.mistakes);
+  const pool = getFilteredMistakes();
+  if (!pool.length) return;
+  state.drillQueue = shuffle(pool);
   state.drillIdx = 0;
   $("mistake-drill-box").classList.remove("hidden");
   renderDrillCard();
@@ -566,16 +601,33 @@ async function renderPersonalPackStatus() {
     optBuiltin.textContent = `精選擴充 (${state.builtinVocab.length})`;
   }
   if (info && info.count) {
-    el.textContent = `講義 ${info.count} 詞`;
+    el.textContent = `已匯入 ${info.count} 詞`;
     if (optPersonal) optPersonal.textContent = `我的講義 (${info.count})`;
   } else {
-    el.textContent = "講義未匯入";
+    el.textContent = "尚未匯入";
     if (optPersonal) optPersonal.textContent = "我的講義 (未匯入)";
   }
 }
 
+/* ==================== Settings Modal ==================== */
+function openSettingsModal() {
+  $("settings-modal").classList.remove("hidden");
+}
+
+function closeSettingsModal() {
+  $("settings-modal").classList.add("hidden");
+}
+
 /* ==================== Event Bindings ==================== */
 function bindEvents() {
+  // Settings modal
+  $("btn-open-settings").addEventListener("click", openSettingsModal);
+  $("btn-close-settings").addEventListener("click", closeSettingsModal);
+  $("settings-modal").addEventListener("click", (e) => {
+    if (e.target === $("settings-modal")) closeSettingsModal();
+  });
+
+  // Bottom tabs
   document.querySelectorAll(".nav-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       stopSpeaking();
@@ -590,6 +642,7 @@ function bindEvents() {
     });
   });
 
+  // Vocab controls
   $("select-vocab-source").addEventListener("change", (e) => {
     state.vocabSource = e.target.value;
     populateCategoryOptions();
@@ -673,9 +726,20 @@ function bindEvents() {
     }
   });
 
-  // Hub controls
+  // Mistake filters & drill
+  $("mistake-filter-chips").addEventListener("click", (e) => {
+    const btn = e.target.closest(".seg-btn");
+    if (!btn) return;
+    $("mistake-filter-chips").querySelectorAll(".seg-btn").forEach((c) => c.classList.remove("active"));
+    btn.classList.add("active");
+    state.mistakeFilter = btn.dataset.mtype;
+    $("mistake-drill-box").classList.add("hidden");
+    renderMistakeHub();
+  });
+
   $("btn-start-mistake-drill").addEventListener("click", startMistakeDrill);
 
+  // Settings actions
   $("input-import-pack").addEventListener("change", async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;

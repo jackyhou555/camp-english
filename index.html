@@ -23,6 +23,7 @@
       <div class="header-meta">
         <span id="daily-summary" class="header-stat">今日 0</span>
         <span id="offline-badge" class="header-status">快取中</span>
+        <button id="btn-open-settings" class="icon-btn icon-btn-sm" type="button" aria-label="開啟設定">⚙️</button>
       </div>
     </header>
 
@@ -91,7 +92,7 @@
         </div>
       </section>
 
-      <!-- TAB 2: Listening -->
+      <!-- TAB 2: Listening (Feedback + Next placed ABOVE options so no scrolling needed) -->
       <section id="view-listening" class="view" aria-label="聽力練習">
         <div class="toolbar">
           <div class="segmented" id="listen-mode-chips">
@@ -111,15 +112,19 @@
           </div>
 
           <div class="listen-hero">
-            <button id="btn-listen-play" class="btn-play-big" type="button" aria-label="播放語音">
-              <span class="play-icon">🔊</span>
+            <button id="btn-listen-play" class="btn-play-compact" type="button" aria-label="播放語音">
+              <span class="play-icon-sm">🔊</span>
               <span>點擊發音</span>
             </button>
           </div>
 
+          <!-- Feedback & Next button right above options -->
+          <div id="listen-result-bar" class="result-bar hidden">
+            <div id="listen-feedback" class="feedback-inline"></div>
+            <button id="btn-listen-next" class="btn-primary btn-next-inline" type="button">下一題</button>
+          </div>
+
           <div id="listen-options" class="option-list"></div>
-          <div id="listen-feedback" class="feedback-box hidden"></div>
-          <button id="btn-listen-next" class="btn-primary btn-full hidden" type="button">下一題</button>
         </div>
       </section>
 
@@ -136,38 +141,67 @@
           </div>
 
           <p id="gram-prompt" class="gram-prompt">載入題目中...</p>
-          <div id="gram-options" class="option-list"></div>
 
-          <div id="gram-feedback" class="feedback-box hidden"></div>
-          <button id="btn-gram-next" class="btn-primary btn-full hidden" type="button">下一題</button>
+          <div id="gram-result-bar" class="result-bar hidden">
+            <div id="gram-feedback" class="feedback-inline"></div>
+            <button id="btn-gram-next" class="btn-primary btn-next-inline" type="button">下一題</button>
+          </div>
+
+          <div id="gram-options" class="option-list"></div>
         </div>
       </section>
 
-      <!-- TAB 4: Mistakes & Settings -->
-      <section id="view-hub" class="view" aria-label="錯題與設定">
-        <!-- Mistake Notebook -->
-        <div class="card panel">
-          <div class="panel-head">
-            <h2>錯題本</h2>
-            <span id="mistake-count-badge" class="count-pill">0 題</span>
+      <!-- TAB 4: Pure Mistake Notebook -->
+      <section id="view-hub" class="view" aria-label="錯題本">
+        <div class="toolbar">
+          <div class="segmented" id="mistake-filter-chips">
+            <button class="seg-btn active" data-mtype="all" type="button">全部</button>
+            <button class="seg-btn" data-mtype="vocab" type="button">單字</button>
+            <button class="seg-btn" data-mtype="listening" type="button">聽力</button>
+            <button class="seg-btn" data-mtype="grammar" type="button">文法</button>
           </div>
-          <p class="panel-desc">答錯自動收錄，特訓連對 2 次即移出。</p>
-          <button id="btn-start-mistake-drill" class="btn-primary btn-full" type="button">開始錯題特訓</button>
-          <div id="mistake-drill-box" class="drill-box hidden"></div>
-          <ul id="mistake-list" class="mistake-list"></ul>
+          <span id="mistake-count-badge" class="toolbar-count">0 題</span>
         </div>
 
-        <!-- Data & Personal Pack (Unified) -->
         <div class="card panel">
           <div class="panel-head">
-            <h2>教材與備份</h2>
-            <span id="personal-pack-status" class="count-pill">講義未匯入</span>
+            <div>
+              <h2>錯題特訓</h2>
+              <p class="panel-desc">單字按「忘了」、聽力或文法答錯會自動收錄，特訓連對 2 次移出。</p>
+            </div>
           </div>
-          <div class="action-stack">
+          <button id="btn-start-mistake-drill" class="btn-primary btn-full" type="button">開始錯題特訓</button>
+          <div id="mistake-drill-box" class="drill-box hidden"></div>
+        </div>
+
+        <ul id="mistake-list" class="mistake-list"></ul>
+      </section>
+    </main>
+
+    <!-- Settings Modal (Top-Right Gear) -->
+    <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <h2 id="settings-title">設定與教材</h2>
+          <button id="btn-close-settings" class="icon-btn icon-btn-sm" type="button" aria-label="關閉設定">✕</button>
+        </div>
+
+        <div class="modal-body">
+          <div class="setting-group">
+            <div class="panel-head">
+              <h3>私人講義包</h3>
+              <span id="personal-pack-status" class="count-pill">尚未匯入</span>
+            </div>
+            <p class="panel-desc">匯入電腦產出的 <code>personal-pack.json</code>，僅存於本機不外傳。</p>
             <label class="btn-secondary btn-full file-btn">
               匯入個人講義包 (personal-pack.json)
               <input id="input-import-pack" type="file" accept=".json,application/json" hidden />
             </label>
+          </div>
+
+          <div class="setting-group">
+            <h3>進度備份與還原</h3>
+            <p class="panel-desc">將記憶卡進度、錯題本與個人講義存成檔案，換機可還原。</p>
             <div class="btn-row">
               <button id="btn-export-backup" class="btn-secondary" type="button">匯出進度</button>
               <label class="btn-secondary file-btn">
@@ -176,26 +210,28 @@
               </label>
             </div>
           </div>
-        </div>
 
-        <!-- Preferences & iPhone Tips -->
-        <div class="card panel">
-          <div class="panel-head">
-            <h2>外觀與離線設定</h2>
-            <button id="btn-toggle-theme" class="pill-toggle" type="button">淺色模式</button>
+          <div class="setting-group">
+            <div class="panel-head">
+              <h3>介面外觀</h3>
+              <button id="btn-toggle-theme" class="pill-toggle" type="button">淺色模式</button>
+            </div>
           </div>
-          <details class="tips-details">
-            <summary>iPhone 離線安裝與高音質語音教學</summary>
-            <ol class="tips-list">
-              <li>Safari 開啟網址，待左上角綠燈亮起後點「分享 → 加入主畫面」。</li>
-              <li>前往 iPhone「設定 → 輔助使用 → 語音內容 → 聲音 → 英文」，下載 <em>Samantha（增強版）</em> 或 <em>Daniel（增強版）</em> 即可離線清晰發音。</li>
-              <li>無聲時請確認手機左側實體靜音鍵已關閉，或配戴耳機。</li>
-            </ol>
-            <p id="voice-diag" class="panel-desc"></p>
-          </details>
+
+          <div class="setting-group">
+            <details class="tips-details">
+              <summary>iPhone 離線安裝與高音質語音教學</summary>
+              <ol class="tips-list">
+                <li>有網路時用 Safari 開啟網址，點底部「分享 → 加入主畫面」。</li>
+                <li>還在有網路時，從桌面點開「多益特訓」圖示一次，待右上角顯示「離線就緒」即完成離線快取。</li>
+                <li>下載高音質發音：iPhone「設定 → 輔助使用 → 閱讀與朗讀 → 聲音 → 英文」，下載 <em>Samantha（增強音質）</em> 與 <em>Daniel（增強音質）</em>。</li>
+              </ol>
+              <p id="voice-diag" class="panel-desc"></p>
+            </details>
+          </div>
         </div>
-      </section>
-    </main>
+      </div>
+    </div>
 
     <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
@@ -214,7 +250,10 @@
         <span>文法</span>
       </button>
       <button class="nav-btn" data-tab="hub" type="button">
-        <span class="nav-icon">🎯</span>
+        <span class="nav-icon-wrap">
+          <span class="nav-icon">🎯</span>
+          <span id="nav-mistake-dot" class="nav-badge hidden">0</span>
+        </span>
         <span>錯題</span>
       </button>
     </nav>
