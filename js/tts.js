@@ -1,13 +1,16 @@
 /**
  * tts.js - iOS Safari Offline-Friendly Web Speech API Wrapper
- * Priorities:
- *   1. Explicit user-selected voiceURI (if saved in settings)
- *   2. Highest-naturalness local voice matching accent:
- *      Premium / Neural > Enhanced > Siri > Modern Apple voices > Compact fallback
- *   3. Excludes Apple novelty voices (Zarvox, Bubbles, Whisper, etc.)
+ * Voice modes (voiceURI):
+ *   - "system" (default on iOS): Do NOT set utter.voice; only set utter.lang so iOS uses
+ *     the user's checked system default voice in Settings > Accessibility > Read & Speak
+ *     (even when WebKit anti-fingerprinting hides downloaded Premium/Enhanced voices from getVoices()).
+ *   - "auto": Pick highest-scoring visible voice from getVoices().
+ *   - "<specific voiceURI>": Use that explicit voice.
  */
 
 let cachedVoices = [];
+// Keep module-level reference to prevent WebKit GC cutting off sentences mid-utterance
+let activeUtterance = null;
 
 const NOVELTY_VOICES = new Set([
   "albert", "bad news", "bahh", "bells", "boing", "bubbles", "cellos",
@@ -19,16 +22,16 @@ const NOVELTY_VOICES = new Set([
 const NATURAL_US = ["zoe", "ava", "evan", "nathan", "nicky", "aaron", "allison", "samantha", "alex"];
 const NATURAL_GB = ["jamie", "serena", "stephanie", "martha", "arthur", "oliver", "kate", "daniel"];
 
-function loadVoices() {
+export function refreshVoices() {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return [];
   cachedVoices = window.speechSynthesis.getVoices() || [];
   return cachedVoices;
 }
 
 if (typeof window !== "undefined" && "speechSynthesis" in window) {
-  loadVoices();
+  refreshVoices();
   window.speechSynthesis.onvoiceschanged = () => {
-    loadVoices();
+    refreshVoices();
   };
 }
 
@@ -47,15 +50,12 @@ function scoreVoice(voice, targetAccent) {
   const name = voice.name.toLowerCase();
   let score = 0;
 
-  // Language match
   if (lang === targetAccent) score += 60;
   else if (lang.startsWith("en-")) score += 10;
   else return -500;
 
-  // Offline localService preference
   if (voice.localService) score += 25;
 
-  // Quality tier (biggest impact on sentence intonation!)
   if (name.includes("premium") || name.includes("高音質") || name.includes("neural") || name.includes("natural")) {
     score += 140;
   } else if (name.includes("enhanced") || name.includes("增強")) {
@@ -64,7 +64,6 @@ function scoreVoice(voice, targetAccent) {
     score += 75;
   }
 
-  // Natural-sounding Apple voices
   const list = targetAccent === "en-gb" ? NATURAL_GB : NATURAL_US;
   const idx = list.findIndex((n) => name.includes(n));
   if (idx !== -1) {
@@ -75,17 +74,18 @@ function scoreVoice(voice, targetAccent) {
 }
 
 export function getEnglishVoices() {
-  const voices = cachedVoices.length ? cachedVoices : loadVoices();
+  const voices = refreshVoices();
   return voices
     .filter((v) => v.lang.toLowerCase().startsWith("en") && !isNovelty(v))
     .sort((a, b) => scoreVoice(b, "en-us") - scoreVoice(a, "en-us"));
 }
 
-export function pickBestVoice(accent = "en-US", voiceURI = "") {
-  const voices = cachedVoices.length ? cachedVoices : loadVoices();
+export function pickBestVoice(accent = "en-US", voiceURI = "system") {
+  if (!voiceURI || voiceURI === "system") return null;
+  const voices = refreshVoices();
   if (!voices.length) return null;
 
-  if (voiceURI) {
+  if (voiceURI !== "auto") {
     const manual = voices.find((v) => v.voiceURI === voiceURI);
     if (manual) return manual;
   }
@@ -103,7 +103,7 @@ export function pickBestVoice(accent = "en-US", voiceURI = "") {
   return best;
 }
 
-export function speak(text, { accent = "en-US", rate = 0.95, voiceURI = "", isSentence = false } = {}) {
+export function speak(text, { accent = "en-US", rate = 0.95, voiceURI = "system", isSentence = false } = {}) {
   if (!isTtsSupported() || !text) return false;
   try {
     const synth = window.speechSynthesis;
@@ -113,17 +113,25 @@ export function speak(text, { accent = "en-US", rate = 0.95, voiceURI = "", isSe
     const utter = new SpeechSynthesisUtterance(cleaned);
     utter.lang = accent;
 
-    // Slightly gentler cadence for full sentences so iOS pauses naturally at punctuation
     const baseRate = Number(rate) || 0.95;
     const effectiveRate = isSentence ? Math.max(0.65, baseRate * 0.94) : baseRate;
     utter.rate = Math.min(1.35, Math.max(0.55, effectiveRate));
     utter.pitch = 1.0;
 
+    // Only assign utter.voice if user is NOT in "system" pass-through mode
     const voice = pickBestVoice(accent, voiceURI);
     if (voice) {
       utter.voice = voice;
       utter.lang = voice.lang;
     }
+
+    activeUtterance = utter;
+    utter.onend = () => {
+      if (activeUtterance === utter) activeUtterance = null;
+    };
+    utter.onerror = () => {
+      if (activeUtterance === utter) activeUtterance = null;
+    };
 
     synth.speak(utter);
     return true;
@@ -135,17 +143,26 @@ export function speak(text, { accent = "en-US", rate = 0.95, voiceURI = "", isSe
 export function stopSpeaking() {
   if (isTtsSupported()) {
     window.speechSynthesis.cancel();
+    activeUtterance = null;
   }
 }
 
-export function getVoiceSummary(accent = "en-US", voiceURI = "") {
+export function getVoiceSummary(accent = "en-US", voiceURI = "system") {
   const enVoices = getEnglishVoices();
   const offlineCount = enVoices.filter((v) => v.localService).length;
+  if (!voiceURI || voiceURI === "system") {
+    return {
+      supported: isTtsSupported(),
+      totalEnglish: enVoices.length,
+      offlineEnglish: offlineCount,
+      activeName: `跟隨系統預設 (${accent})`,
+    };
+  }
   const active = pickBestVoice(accent, voiceURI);
   return {
     supported: isTtsSupported(),
     totalEnglish: enVoices.length,
     offlineEnglish: offlineCount,
-    activeName: active ? `${active.name} (${active.lang})` : "系統預設",
+    activeName: active ? `${active.name} (${active.lang})` : `系統預設 (${accent})`,
   };
 }

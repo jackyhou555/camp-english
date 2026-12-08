@@ -34,7 +34,7 @@ const state = {
     theme: "dark",
     accent: "en-US",
     rate: 1.0,
-    voiceURI: "",
+    voiceURI: "system",
   },
   vocabSource: "all",
   vocabCategory: "all",
@@ -173,7 +173,10 @@ function populateVoiceOptions() {
   const select = $("select-voice");
   if (!select) return;
   const voices = getEnglishVoices();
-  select.innerHTML = `<option value="">自動選最佳語音（推薦）</option>`;
+  select.innerHTML = `
+    <option value="system">跟隨 iPhone 系統預設（套用 Zoe 等已勾選語音）</option>
+    <option value="auto">自動從網頁清單選最佳</option>
+  `;
   for (const v of voices) {
     const opt = document.createElement("option");
     opt.value = v.voiceURI;
@@ -181,11 +184,11 @@ function populateVoiceOptions() {
     opt.textContent = `${isHigh ? "⭐ " : ""}${v.name} (${v.lang})`;
     select.appendChild(opt);
   }
-  select.value = state.settings.voiceURI || "";
+  select.value = state.settings.voiceURI || "system";
   const vs = getVoiceSummary(state.settings.accent, state.settings.voiceURI);
   $("active-voice-label").textContent = `目前語音：${vs.activeName}`;
   $("voice-diag").textContent = vs.supported
-    ? `偵測到 ${vs.totalEnglish} 個英文語音（${vs.offlineEnglish} 個離線可用）`
+    ? `網頁可見 ${vs.totalEnglish} 個英文語音（iOS 會隱藏部分已下載的高音質語音，建議選「跟隨系統預設」）`
     : "此瀏覽器不支援語音朗讀";
 }
 
@@ -641,6 +644,7 @@ async function renderPersonalPackStatus() {
 
 /* ==================== Settings Modal ==================== */
 function openSettingsModal() {
+  populateVoiceOptions();
   $("settings-modal").classList.remove("hidden");
 }
 
