@@ -1,12 +1,23 @@
 /**
  * tts.js - iOS Safari Offline-Friendly Web Speech API Wrapper
- * Key iOS Safari considerations:
- *   1. Always trigger speak() directly inside a user tap handler.
- *   2. Prefer localService voices (Samantha, Alex, Daniel, Karen, etc.) so it works 100% offline.
- *   3. Call cancel() before speaking to avoid stuck queues on iOS.
+ * Priorities:
+ *   1. Explicit user-selected voiceURI (if saved in settings)
+ *   2. Highest-naturalness local voice matching accent:
+ *      Premium / Neural > Enhanced > Siri > Modern Apple voices > Compact fallback
+ *   3. Excludes Apple novelty voices (Zarvox, Bubbles, Whisper, etc.)
  */
 
 let cachedVoices = [];
+
+const NOVELTY_VOICES = new Set([
+  "albert", "bad news", "bahh", "bells", "boing", "bubbles", "cellos",
+  "eddy", "flo", "fred", "good news", "grandma", "grandpa", "jester",
+  "junior", "kathy", "organ", "ralph", "reed", "rocko", "sandy",
+  "shelley", "superstar", "trinoids", "whisper", "wobble", "zarvox",
+]);
+
+const NATURAL_US = ["zoe", "ava", "evan", "nathan", "nicky", "aaron", "allison", "samantha", "alex"];
+const NATURAL_GB = ["jamie", "serena", "stephanie", "martha", "arthur", "oliver", "kate", "daniel"];
 
 function loadVoices() {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return [];
@@ -25,52 +36,94 @@ export function isTtsSupported() {
   return typeof window !== "undefined" && "speechSynthesis" in window;
 }
 
-function pickBestVoice(accent = "en-US") {
+function isNovelty(voice) {
+  const base = voice.name.toLowerCase().split("(")[0].trim();
+  return NOVELTY_VOICES.has(base);
+}
+
+function scoreVoice(voice, targetAccent) {
+  if (isNovelty(voice)) return -1000;
+  const lang = voice.lang.toLowerCase().replace("_", "-");
+  const name = voice.name.toLowerCase();
+  let score = 0;
+
+  // Language match
+  if (lang === targetAccent) score += 60;
+  else if (lang.startsWith("en-")) score += 10;
+  else return -500;
+
+  // Offline localService preference
+  if (voice.localService) score += 25;
+
+  // Quality tier (biggest impact on sentence intonation!)
+  if (name.includes("premium") || name.includes("高音質") || name.includes("neural") || name.includes("natural")) {
+    score += 140;
+  } else if (name.includes("enhanced") || name.includes("增強")) {
+    score += 95;
+  } else if (name.includes("siri")) {
+    score += 75;
+  }
+
+  // Natural-sounding Apple voices
+  const list = targetAccent === "en-gb" ? NATURAL_GB : NATURAL_US;
+  const idx = list.findIndex((n) => name.includes(n));
+  if (idx !== -1) {
+    score += Math.max(10, 40 - idx * 3);
+  }
+
+  return score;
+}
+
+export function getEnglishVoices() {
+  const voices = cachedVoices.length ? cachedVoices : loadVoices();
+  return voices
+    .filter((v) => v.lang.toLowerCase().startsWith("en") && !isNovelty(v))
+    .sort((a, b) => scoreVoice(b, "en-us") - scoreVoice(a, "en-us"));
+}
+
+export function pickBestVoice(accent = "en-US", voiceURI = "") {
   const voices = cachedVoices.length ? cachedVoices : loadVoices();
   if (!voices.length) return null;
 
-  const target = accent.toLowerCase();
-  const preferredNames =
-    target === "en-gb"
-      ? ["daniel", "serena", "martha", "arthur", "google uk"]
-      : ["samantha", "alex", "ava", "allison", "nicky", "google us"];
-
-  // 1. Local + exact lang + preferred Apple/system name
-  for (const name of preferredNames) {
-    const v = voices.find(
-      (x) =>
-        x.lang.toLowerCase().replace("_", "-") === target &&
-        x.name.toLowerCase().includes(name)
-    );
-    if (v) return v;
+  if (voiceURI) {
+    const manual = voices.find((v) => v.voiceURI === voiceURI);
+    if (manual) return manual;
   }
 
-  // 2. Local + exact lang
-  const localExact = voices.find(
-    (x) => x.localService && x.lang.toLowerCase().replace("_", "-") === target
-  );
-  if (localExact) return localExact;
-
-  // 3. Any exact lang
-  const exact = voices.find((x) => x.lang.toLowerCase().replace("_", "-") === target);
-  if (exact) return exact;
-
-  // 4. Any English voice
-  return voices.find((x) => x.lang.toLowerCase().startsWith("en")) || null;
+  const target = accent.toLowerCase().replace("_", "-");
+  let best = null;
+  let bestScore = -9999;
+  for (const v of voices) {
+    const s = scoreVoice(v, target);
+    if (s > bestScore) {
+      bestScore = s;
+      best = v;
+    }
+  }
+  return best;
 }
 
-export function speak(text, { accent = "en-US", rate = 0.95 } = {}) {
+export function speak(text, { accent = "en-US", rate = 0.95, voiceURI = "", isSentence = false } = {}) {
   if (!isTtsSupported() || !text) return false;
   try {
     const synth = window.speechSynthesis;
     synth.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
+
+    const cleaned = String(text).trim();
+    const utter = new SpeechSynthesisUtterance(cleaned);
     utter.lang = accent;
-    utter.rate = Math.min(1.4, Math.max(0.5, Number(rate) || 0.95));
+
+    // Slightly gentler cadence for full sentences so iOS pauses naturally at punctuation
+    const baseRate = Number(rate) || 0.95;
+    const effectiveRate = isSentence ? Math.max(0.65, baseRate * 0.94) : baseRate;
+    utter.rate = Math.min(1.35, Math.max(0.55, effectiveRate));
     utter.pitch = 1.0;
 
-    const voice = pickBestVoice(accent);
-    if (voice) utter.voice = voice;
+    const voice = pickBestVoice(accent, voiceURI);
+    if (voice) {
+      utter.voice = voice;
+      utter.lang = voice.lang;
+    }
 
     synth.speak(utter);
     return true;
@@ -85,13 +138,14 @@ export function stopSpeaking() {
   }
 }
 
-export function getVoiceSummary() {
-  const voices = cachedVoices.length ? cachedVoices : loadVoices();
-  const enVoices = voices.filter((v) => v.lang.toLowerCase().startsWith("en"));
+export function getVoiceSummary(accent = "en-US", voiceURI = "") {
+  const enVoices = getEnglishVoices();
   const offlineCount = enVoices.filter((v) => v.localService).length;
+  const active = pickBestVoice(accent, voiceURI);
   return {
     supported: isTtsSupported(),
     totalEnglish: enVoices.length,
     offlineEnglish: offlineCount,
+    activeName: active ? `${active.name} (${active.lang})` : "系統預設",
   };
 }

@@ -212,6 +212,17 @@
           </div>
 
           <div class="setting-group">
+            <h3>朗讀語音（改善例句語調）</h3>
+            <p id="active-voice-label" class="panel-desc">目前語音：偵測中...</p>
+            <div class="voice-picker-row">
+              <select id="select-voice" class="select-full" aria-label="選擇朗讀語音">
+                <option value="">自動選最佳語音（推薦）</option>
+              </select>
+              <button id="btn-test-voice" class="btn-secondary" type="button">🔊 試聽</button>
+            </div>
+          </div>
+
+          <div class="setting-group">
             <div class="panel-head">
               <h3>介面外觀</h3>
               <button id="btn-toggle-theme" class="pill-toggle" type="button">淺色模式</button>
@@ -224,7 +235,7 @@
               <ol class="tips-list">
                 <li>有網路時用 Safari 開啟網址，點底部「分享 → 加入主畫面」。</li>
                 <li>還在有網路時，從桌面點開「多益特訓」圖示一次，待右上角顯示「離線就緒」即完成離線快取。</li>
-                <li>下載高音質發音：iPhone「設定 → 輔助使用 → 閱讀與朗讀 → 聲音 → 英文」，下載 <em>Samantha（增強音質）</em> 與 <em>Daniel（增強音質）</em>。</li>
+                <li><strong>讓例句更有語調：</strong>前往 iPhone「設定 → 輔助使用 → 閱讀與朗讀 → 聲音 → 英文（美國）」，下載標示 <strong>高音質（Premium）</strong> 的聲音（例如 <em>Zoe</em> 或 <em>Ava</em>，比預設版自然很多！），下載完滑掉 App 重開即可自動套用。</li>
               </ol>
               <p id="voice-diag" class="panel-desc"></p>
             </details>

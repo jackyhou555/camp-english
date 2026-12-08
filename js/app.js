@@ -19,7 +19,7 @@ import {
   recordMistake,
   recordMistakeCorrect,
 } from "./srs.js";
-import { speak, stopSpeaking, getVoiceSummary } from "./tts.js";
+import { speak, stopSpeaking, getVoiceSummary, getEnglishVoices } from "./tts.js";
 
 const RATES = [0.7, 0.85, 1.0, 1.15];
 
@@ -34,6 +34,7 @@ const state = {
     theme: "dark",
     accent: "en-US",
     rate: 1.0,
+    voiceURI: "",
   },
   vocabSource: "all",
   vocabCategory: "all",
@@ -159,9 +160,42 @@ function applyTheme(theme) {
   $("btn-toggle-theme").textContent = theme === "dark" ? "淺色模式" : "深色模式";
 }
 
+function speakWithSettings(text, isSentence = false) {
+  return speak(text, {
+    accent: state.settings.accent,
+    rate: state.settings.rate,
+    voiceURI: state.settings.voiceURI,
+    isSentence,
+  });
+}
+
+function populateVoiceOptions() {
+  const select = $("select-voice");
+  if (!select) return;
+  const voices = getEnglishVoices();
+  select.innerHTML = `<option value="">自動選最佳語音（推薦）</option>`;
+  for (const v of voices) {
+    const opt = document.createElement("option");
+    opt.value = v.voiceURI;
+    const isHigh = /premium|enhanced|高音質|增強|siri/i.test(v.name);
+    opt.textContent = `${isHigh ? "⭐ " : ""}${v.name} (${v.lang})`;
+    select.appendChild(opt);
+  }
+  select.value = state.settings.voiceURI || "";
+  const vs = getVoiceSummary(state.settings.accent, state.settings.voiceURI);
+  $("active-voice-label").textContent = `目前語音：${vs.activeName}`;
+  $("voice-diag").textContent = vs.supported
+    ? `偵測到 ${vs.totalEnglish} 個英文語音（${vs.offlineEnglish} 個離線可用）`
+    : "此瀏覽器不支援語音朗讀";
+}
+
 function syncAudioPills() {
   $("btn-toggle-accent").textContent = state.settings.accent === "en-GB" ? "UK" : "US";
   $("btn-cycle-rate").textContent = `${state.settings.rate}x`;
+  if ($("active-voice-label")) {
+    const vs = getVoiceSummary(state.settings.accent, state.settings.voiceURI);
+    $("active-voice-label").textContent = `目前語音：${vs.activeName}`;
+  }
 }
 
 /* ==================== TAB 1: Flashcards (SRS) ==================== */
@@ -511,9 +545,7 @@ function renderMistakeHub() {
     `;
     const spk = li.querySelector(".btn-m-speak");
     if (spk) {
-      spk.addEventListener("click", () =>
-        speak(m.label, { accent: state.settings.accent, rate: state.settings.rate })
-      );
+      spk.addEventListener("click", () => speakWithSettings(m.label, false));
     }
     li.querySelector(".btn-m-del").addEventListener("click", async () => {
       await deleteMistake(m.key);
@@ -561,9 +593,7 @@ function renderDrillCard() {
   `;
 
   if ($("btn-drill-speak")) {
-    $("btn-drill-speak").addEventListener("click", () =>
-      speak(m.label, { accent: state.settings.accent, rate: state.settings.rate })
-    );
+    $("btn-drill-speak").addEventListener("click", () => speakWithSettings(m.label, false));
   }
   $("btn-drill-show").addEventListener("click", () => {
     $("drill-answer").classList.remove("hidden");
@@ -662,14 +692,14 @@ function bindEvents() {
   $("btn-speak-word").addEventListener("click", (e) => {
     e.stopPropagation();
     if (state.currentCard) {
-      speak(state.currentCard.word, { accent: state.settings.accent, rate: state.settings.rate });
+      speakWithSettings(state.currentCard.word, false);
     }
   });
 
   $("btn-speak-example").addEventListener("click", (e) => {
     e.stopPropagation();
     if (state.currentCard?.example) {
-      speak(state.currentCard.example, { accent: state.settings.accent, rate: state.settings.rate });
+      speakWithSettings(state.currentCard.example, true);
     }
   });
 
@@ -706,7 +736,7 @@ function bindEvents() {
 
   $("btn-listen-play").addEventListener("click", () => {
     const item = state.listenRound[state.listenIdx];
-    if (item) speak(item.word, { accent: state.settings.accent, rate: state.settings.rate });
+    if (item) speakWithSettings(item.word, false);
   });
 
   $("btn-listen-next").addEventListener("click", () => {
@@ -758,6 +788,20 @@ function bindEvents() {
     } finally {
       e.target.value = "";
     }
+  });
+
+  $("select-voice").addEventListener("change", async (e) => {
+    state.settings.voiceURI = e.target.value;
+    await setMeta("settings", state.settings);
+    syncAudioPills();
+    showToast("已更新朗讀語音");
+  });
+
+  $("btn-test-voice").addEventListener("click", () => {
+    speakWithSettings(
+      "The meeting will be followed by a brief networking reception.",
+      true
+    );
   });
 
   $("btn-toggle-theme").addEventListener("click", async () => {
@@ -831,12 +875,11 @@ async function init() {
   renderMistakeHub();
   buildVocabQueue();
 
-  setTimeout(() => {
-    const vs = getVoiceSummary();
-    $("voice-diag").textContent = vs.supported
-      ? `偵測到 ${vs.totalEnglish} 個英文語音（${vs.offlineEnglish} 個離線可用）`
-      : "此瀏覽器不支援語音朗讀";
-  }, 600);
+  populateVoiceOptions();
+  setTimeout(populateVoiceOptions, 600);
+  if ("speechSynthesis" in window) {
+    window.speechSynthesis.addEventListener?.("voiceschanged", populateVoiceOptions);
+  }
 }
 
 init();
